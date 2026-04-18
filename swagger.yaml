@@ -1,0 +1,394 @@
+openapi: 3.0.3
+info:
+  title: API de Agendamento de Salas de Reunião
+  description: API REST interna para gerenciamento de reservas de salas de reunião. Acesso restrito a funcionários autenticados via sessão HTTP.
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:3000
+    description: Servidor local
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: connect.sid
+      description: Sessão HTTP gerenciada via express-session. Obtida após POST /auth/login.
+
+  schemas:
+    Funcionario:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        nome:
+          type: string
+          example: Ana Silva
+        email:
+          type: string
+          example: ana@empresa.com
+
+    Sala:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        nome:
+          type: string
+          example: Sala Alpha
+        capacidade:
+          type: integer
+          example: 8
+
+    Reserva:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        sala:
+          $ref: '#/components/schemas/Sala'
+        responsavel:
+          $ref: '#/components/schemas/Funcionario'
+        data:
+          type: string
+          example: "2026-04-25"
+        inicio:
+          type: string
+          example: "09:00"
+        fim:
+          type: string
+          example: "10:00"
+        status:
+          type: string
+          enum: [ativa, cancelada]
+          example: ativa
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+          example: Mensagem de erro
+
+paths:
+  /auth/login:
+    post:
+      tags:
+        - Autenticação
+      summary: Realiza login do funcionário
+      description: Autentica o funcionário com e-mail e senha. Cria uma sessão HTTP em caso de sucesso.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, senha]
+              properties:
+                email:
+                  type: string
+                  example: ana@empresa.com
+                senha:
+                  type: string
+                  example: senha123
+      responses:
+        '200':
+          description: Login realizado com sucesso
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mensagem:
+                    type: string
+                    example: Login realizado
+                  funcionario:
+                    $ref: '#/components/schemas/Funcionario'
+        '400':
+          description: Campo ausente ou vazio
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: "Campo 'email' é obrigatório"
+        '401':
+          description: Credenciais inválidas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Credenciais inválidas
+
+  /auth/logout:
+    post:
+      tags:
+        - Autenticação
+      summary: Realiza logout do funcionário
+      description: Destrói a sessão ativa do funcionário.
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Logout realizado com sucesso
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mensagem:
+                    type: string
+                    example: Logout realizado
+        '401':
+          description: Sessão inexistente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Não autenticado
+
+  /auth/me:
+    get:
+      tags:
+        - Autenticação
+      summary: Retorna dados do funcionário logado
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Dados do funcionário da sessão atual
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Funcionario'
+        '401':
+          description: Sessão inexistente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Não autenticado
+
+  /salas:
+    get:
+      tags:
+        - Salas
+      summary: Lista todas as salas
+      description: Retorna a lista de todas as salas cadastradas. Não requer autenticação.
+      responses:
+        '200':
+          description: Lista de salas
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Sala'
+
+  /salas/disponibilidade:
+    get:
+      tags:
+        - Salas
+      summary: Consulta disponibilidade de salas em um intervalo
+      description: Retorna quais salas estão disponíveis e quais estão ocupadas no período informado. Considera apenas reservas ativas.
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: data
+          in: query
+          required: true
+          description: Data da consulta no formato YYYY-MM-DD
+          schema:
+            type: string
+          example: "2026-04-25"
+        - name: inicio
+          in: query
+          required: true
+          description: Horário de início no formato HH:MM
+          schema:
+            type: string
+          example: "09:00"
+        - name: fim
+          in: query
+          required: true
+          description: Horário de término no formato HH:MM
+          schema:
+            type: string
+          example: "10:00"
+      responses:
+        '200':
+          description: Disponibilidade das salas no período informado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  disponiveis:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Sala'
+                  ocupadas:
+                    type: array
+                    items:
+                      allOf:
+                        - $ref: '#/components/schemas/Sala'
+                        - type: object
+                          properties:
+                            reserva:
+                              type: object
+                              properties:
+                                responsavel:
+                                  type: string
+                                  example: Ana Silva
+                                inicio:
+                                  type: string
+                                  example: "09:00"
+                                fim:
+                                  type: string
+                                  example: "10:00"
+        '400':
+          description: Parâmetro ausente ou formato inválido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Sessão inexistente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '405':
+          description: Método não permitido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /reservas:
+    post:
+      tags:
+        - Reservas
+      summary: Cria uma nova reserva
+      description: Registra uma reserva para a sala informada no período especificado. Valida conflitos com reservas ativas existentes.
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sala_id, data, inicio, fim]
+              properties:
+                sala_id:
+                  type: integer
+                  example: 1
+                data:
+                  type: string
+                  example: "2026-04-25"
+                inicio:
+                  type: string
+                  example: "09:00"
+                fim:
+                  type: string
+                  example: "10:00"
+      responses:
+        '201':
+          description: Reserva criada com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reserva'
+        '400':
+          description: Erro de validação (campo ausente, formato inválido, data no passado, sala inexistente)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Sessão inexistente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '405':
+          description: Método não permitido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflito — sala já reservada no período solicitado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Sala já reservada neste horário
+
+  /reservas/{id}:
+    delete:
+      tags:
+        - Reservas
+      summary: Cancela uma reserva
+      description: Marca a reserva como cancelada. Somente o funcionário que criou a reserva pode cancelá-la. Reservas já ocorridas não podem ser canceladas.
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID da reserva a ser cancelada
+          schema:
+            type: integer
+          example: 1
+      responses:
+        '200':
+          description: Reserva cancelada com sucesso
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mensagem:
+                    type: string
+                    example: Reserva cancelada
+                  id:
+                    type: integer
+                    example: 1
+        '401':
+          description: Sessão inexistente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Funcionário logado não é o dono da reserva
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Sem permissão para cancelar esta reserva
+        '404':
+          description: Reserva não encontrada ou já cancelada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Reserva já ocorreu (data/hora no passado)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Não é possível cancelar uma reserva que já ocorreu

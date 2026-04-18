@@ -1,0 +1,24 @@
+{
+  "name": "sala-agendamento-api",
+  "version": "1.0.0",
+  "description": "API REST interna de agendamento de salas de reunião",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "mocha"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "express-session": "^1.18.0",
+    "js-yaml": "^4.1.0",
+    "swagger-ui-express": "^5.0.1"
+  },
+  "devDependencies": {
+    "chai": "^5.1.1",
+    "mocha": "^10.4.0",
+    "mochawesome": "^7.1.3",
+    "supertest": "^7.0.0"
+  }
+}
